@@ -182,6 +182,11 @@ async function loadData() {
       storage.set("zg_user", JSON.stringify(state.user));
       return render();
     }
+    state.user = me.user;
+    if (state.view === "profile") return render();
+    return loadPageData(requestId);
+    /* Legacy combined loader retained below only as a reference during the
+       migration; page loading now returns through loadPageData above. */
     const dateQuery = state.view === "meetings" ? `?meetingDate=${encodeURIComponent(state.meetingDate)}` : state.view === "fresh-leads" ? "?unassignedSc=true" : "";
     const meetingQuery = state.view === "meetings" ? `?date=${encodeURIComponent(state.meetingDate)}` : "";
     const leadQuery = new URLSearchParams(dateQuery.replace(/^\?/, ""));
@@ -224,6 +229,49 @@ async function loadData() {
       return renderLogin();
     }
     toast(e.message);
+  }
+  render();
+}
+
+async function loadPageData(requestId = ++loadSequence) {
+  try {
+    const view = state.view;
+    const requests = [api("/activities/summary")];
+    if (["leads", "fresh-leads"].includes(view)) {
+      const params = new URLSearchParams({ limit: "5000", page: "1" });
+      if (view === "fresh-leads") params.set("unassignedSc", "true");
+      if (state.leadSearch.trim()) params.set("q", state.leadSearch.trim());
+      requests.push(api(`/leads/mine?${params.toString()}`));
+      if (isLrm()) requests.push(api("/users/scs"));
+    } else if (view === "meetings") {
+      requests.push(api(`/activities/meetings?date=${encodeURIComponent(state.meetingDate)}&limit=500`));
+    } else if (view === "followups") {
+      requests.push(api("/followups"));
+    } else if (view === "plants") {
+      requests.push(api("/plants"));
+      requests.push(api("/leads/mine?limit=5000&page=1"));
+    } else if (view === "report") {
+      requests.push(api(`/activities/daily-reports?reportDate=${encodeURIComponent(state.reportDateFilter || today())}`));
+    }
+    const settled = await Promise.allSettled(requests);
+    if (requestId !== loadSequence) return;
+    const value = (index, fallback = {}) => settled[index]?.status === "fulfilled" ? settled[index].value : fallback;
+    const summary = value(0, { summary: {} });
+    const page = value(1);
+    state.summary = summary.summary || {};
+    if (["leads", "fresh-leads"].includes(view)) {
+      state.leads = page.leads || [];
+      if (isLrm()) state.scs = value(2, { users: [] }).users || [];
+    }
+    if (view === "meetings") state.meetings = page.meetings || [];
+    if (view === "followups") state.followUps = page.followUps || [];
+    if (view === "plants") { state.plants = page.plants || []; state.leads = value(2, { leads: [] }).leads || []; }
+    if (view === "report") state.reports = page.reports || [];
+    storage.set("zg_user", JSON.stringify(state.user));
+    if (settled.some((result) => result.status === "rejected")) toast("Some page data was unavailable; available data loaded");
+  } catch (error) {
+    if (requestId !== loadSequence) return;
+    toast(error.message || "Unable to load page data");
   }
   render();
 }
