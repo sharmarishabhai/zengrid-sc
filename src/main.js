@@ -203,7 +203,7 @@ async function loadPageData(requestId = ++loadSequence) {
     const requests = [api("/activities/summary")];
     if (["leads", "fresh-leads"].includes(view)) {
       const params = new URLSearchParams({ limit: "5000", page: "1" });
-      if (view === "fresh-leads") params.set("unassignedSc", "true");
+      if (view === "fresh-leads") params.set("fresh", "true");
       if (state.leadSearch.trim()) params.set("q", state.leadSearch.trim());
       requests.push(api(`/leads/mine?${params.toString()}`));
       if (isLrm()) requests.push(api("/users/scs"));
