@@ -253,6 +253,7 @@ async function loadPageData(requestId = ++loadSequence) {
     } else if (view === "report") {
       requests.push(api(`/activities/daily-reports?reportDate=${encodeURIComponent(state.reportDateFilter || today())}`));
     }
+    if (isSc()) requests.push(api("/config"));
     const settled = await Promise.allSettled(requests);
     if (requestId !== loadSequence) return;
     const value = (index, fallback = {}) => settled[index]?.status === "fulfilled" ? settled[index].value : fallback;
@@ -267,6 +268,7 @@ async function loadPageData(requestId = ++loadSequence) {
     if (view === "followups") state.followUps = page.followUps || [];
     if (view === "plants") { state.plants = page.plants || []; state.leads = value(2, { leads: [] }).leads || []; }
     if (view === "report") state.reports = page.reports || [];
+    if (isSc()) state.configs = value(settled.length - 1, { items: [] }).items || [];
     storage.set("zg_user", JSON.stringify(state.user));
     if (settled.some((result) => result.status === "rejected")) toast("Some page data was unavailable; available data loaded");
   } catch (error) {
