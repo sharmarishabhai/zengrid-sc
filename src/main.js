@@ -185,42 +185,6 @@ async function loadData() {
     state.user = me.user;
     if (state.view === "profile") return render();
     return loadPageData(requestId);
-    /* Legacy combined loader retained below only as a reference during the
-       migration; page loading now returns through loadPageData above. */
-    const dateQuery = state.view === "meetings" ? `?meetingDate=${encodeURIComponent(state.meetingDate)}` : state.view === "fresh-leads" ? "?unassignedSc=true" : "";
-    const meetingQuery = state.view === "meetings" ? `?date=${encodeURIComponent(state.meetingDate)}` : "";
-    const leadQuery = new URLSearchParams(dateQuery.replace(/^\?/, ""));
-    leadQuery.set("limit", "5000");
-    if (state.leadSearch.trim()) leadQuery.set("q", state.leadSearch.trim());
-    const leadJoin = `?${leadQuery.toString()}`;
-    const meetingJoin = meetingQuery ? `${meetingQuery}&limit=500` : "?limit=500";
-    const calls = [api("/auth/me"), api("/activities/summary"), api(`/leads/mine${leadJoin}`), api(`/activities/meetings${meetingJoin}`), api("/followups")];
-    if (isSc()) calls.push(api("/plants"));
-    if (canManageCommercialDocs()) calls.push(api("/activities/quotes?limit=500"), api("/activities/payments?limit=500"), api("/activities/gst?limit=500"));
-    calls.push(api("/config"));
-    const loadLrmResources = ["lrm", "lrm_tl", "admin"].includes(state.user?.userType);
-    if (loadLrmResources) calls.push(api("/users/scs"), api("/activities/daily-reports"));
-    const settled = await Promise.allSettled(calls);
-    if (!state.accessToken || !state.user) return renderLogin();
-    const failed = settled.filter((result) => result.status === "rejected");
-    const data = settled.map((result) => result.status === "fulfilled" ? result.value : {});
-    if (failed.length) toast(`${failed.length} dashboard service${failed.length > 1 ? "s" : ""} unavailable; other data loaded`);
-    if (requestId !== loadSequence) return;
-    Object.assign(state, {
-      user: data[0].user,
-      summary: data[1].summary || {},
-      leads: data[2].leads || [],
-      meetings: data[3].meetings || [],
-      followUps: data[4].followUps || [],
-      plants: isSc() ? data[5].plants || [] : [],
-      quotes: canManageCommercialDocs() ? data[isSc() ? 6 : 5].quotes || [] : [],
-      payments: canManageCommercialDocs() ? data[isSc() ? 7 : 6].payments || [] : [],
-      gst: canManageCommercialDocs() ? data[isSc() ? 8 : 7].invoices || [] : [],
-      configs: data[canManageCommercialDocs() ? (isSc() ? 9 : 8) : 5].items || [],
-      scs: loadLrmResources ? data[canManageCommercialDocs() ? (isSc() ? 10 : 9) : 6]?.users || [] : [],
-      reports: loadLrmResources ? data[canManageCommercialDocs() ? (isSc() ? 11 : 10) : 7]?.reports || [] : [],
-    });
-    storage.set("zg_user", JSON.stringify(state.user));
   } catch (e) {
     if (requestId !== loadSequence) return;
     if (/session expired|invalid token|not authorized/i.test(e.message || "")) {
