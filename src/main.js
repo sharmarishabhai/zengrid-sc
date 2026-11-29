@@ -174,9 +174,13 @@ async function loadData() {
   if (!state.accessToken) return renderLogin();
   const requestId = ++loadSequence;
   try {
-    const me = await api("/auth/me");
-    if (me.user?.userType === "maintenance_cleaning_partner") {
+    // Reuse the persisted profile on navigation. API calls still handle
+    // access-token refresh, so tab changes do not need another auth request.
+    if (!state.user) {
+      const me = await api("/auth/me");
       state.user = me.user;
+    }
+    if (state.user?.userType === "maintenance_cleaning_partner") {
       state.maintenanceTasks = (await api("/maintenance/tasks")).tasks || [];
       state.maintenanceHistory = (await api("/maintenance/history")).tasks || [];
       storage.set("zg_user", JSON.stringify(state.user));
@@ -217,7 +221,6 @@ async function loadPageData(requestId = ++loadSequence) {
     } else if (view === "report") {
       requests.push(api(`/activities/daily-reports?reportDate=${encodeURIComponent(state.reportDateFilter || today())}`));
     }
-    if (isSc()) requests.push(api("/config"));
     const settled = await Promise.allSettled(requests);
     if (requestId !== loadSequence) return;
     const value = (index, fallback = {}) => settled[index]?.status === "fulfilled" ? settled[index].value : fallback;
@@ -232,7 +235,6 @@ async function loadPageData(requestId = ++loadSequence) {
     if (view === "followups") state.followUps = page.followUps || [];
     if (view === "plants") { state.plants = page.plants || []; state.leads = value(2, { leads: [] }).leads || []; }
     if (view === "report") state.reports = page.reports || [];
-    if (isSc()) state.configs = value(settled.length - 1, { items: [] }).items || [];
     storage.set("zg_user", JSON.stringify(state.user));
     if (settled.some((result) => result.status === "rejected")) toast("Some page data was unavailable; available data loaded");
   } catch (error) {
@@ -452,7 +454,15 @@ function openAssign(id) {
   modal("Assign SC", `<div class="field"><label>Solar Consultant</label><select name="assignedToUserId" required>${state.scs.map((u) => `<option value="${u._id}">${esc(u.firstName)} ${esc(u.lastName)}</option>`).join("")}</select></div><div class="grid two" style="margin-top:10px"><div class="field"><label>Meeting Date</label><input type="date" name="meetingDate"></div><div class="field"><label>Meeting Time</label><input type="time" name="meetingTime"></div></div>`, (data) => api(`/leads/${id}/assign`, { method: "PATCH", body: JSON.stringify(data) }));
 }
 
-function openNewQuote(id) {
+async function openNewQuote(id) {
+  if (isSc() && !state.configs.length) {
+    try {
+      state.configs = (await api("/config")).items || [];
+    } catch (error) {
+      toast(error.message || "Unable to load quotation configuration");
+      return;
+    }
+  }
   const lead = state.leads.find((l) => l._id === id);
   const options = (type) => active(type).map((x) => `<option value="${x._id}" data-price="${x.systemPrice || 0}">${esc(x.name)}</option>`).join("");
   const tax = quoteTaxDefaults();
