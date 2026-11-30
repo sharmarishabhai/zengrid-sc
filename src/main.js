@@ -661,18 +661,20 @@ function bind() {
   document.querySelectorAll("[data-reschedule]").forEach((b) => b.onclick = () => openFollow(b.dataset.reschedule));
   document.querySelectorAll("[data-follow]").forEach((b) => b.onclick = () => openFollow(b.dataset.follow));
   document.querySelectorAll("[data-lrm-status]").forEach((el) => el.onchange = async () => { try { await api(`/leads/${el.dataset.lrmStatus}/status`, { method: "PATCH", body: JSON.stringify({ lrmStatus: el.value }) }); await loadData(); } catch (e) { toast(e.message); } });
-  document.querySelectorAll("[data-start]").forEach((b) => b.onclick = async () => {
-    const lead = state.leads.find((l) => l._id === b.dataset.start);
-    if (lead) {
-      lead.meetingStatus = "started";
-      render();
-    }
+  document.querySelectorAll("[data-start]").forEach((b) => b.onclick = async (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (b.disabled) return;
+    b.disabled = true;
+    const originalText = b.textContent;
+    b.textContent = "Starting...";
     try {
       await api(`/leads/${b.dataset.start}/status`, { method: "PATCH", body: JSON.stringify({ meetingStatus: "started" }) });
       await loadData();
     } catch (e) {
+      b.disabled = false;
+      b.textContent = originalText;
       toast(e.message);
-      await loadData();
     }
   });
   document.querySelectorAll("[data-call]").forEach((b) => b.onclick = () => { location.href = `tel:${b.dataset.call}`; });
