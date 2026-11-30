@@ -186,7 +186,6 @@ async function loadData() {
       storage.set("zg_user", JSON.stringify(state.user));
       return render();
     }
-    state.user = me.user;
     if (state.view === "profile") return render();
     return loadPageData(requestId);
   } catch (e) {
