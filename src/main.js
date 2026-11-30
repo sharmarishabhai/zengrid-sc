@@ -231,7 +231,27 @@ async function loadPageData(requestId = ++loadSequence) {
       state.leads = page.leads || [];
       if (isLrm()) state.scs = value(2, { users: [] }).users || [];
     }
-    if (view === "meetings") state.meetings = page.meetings || [];
+    if (view === "meetings") {
+      state.meetings = page.meetings || [];
+      // The meetings endpoint returns meeting documents, while the meeting
+      // screen renders lead cards. Normalize the response here so scheduled
+      // meetings do not disappear just because the leads page was not loaded.
+      state.leads = state.meetings.map((meeting) => ({
+        _id: meeting.leadId,
+        leadId: meeting.leadId,
+        customerName: meeting.leadName || "Customer",
+        phone: meeting.phone || "",
+        assignedTo: meeting.assignedTo || "",
+        assignedToUserId: meeting.assignedToUserId || null,
+        assignedBy: meeting.assignedBy || "",
+        assignedByUserId: meeting.assignedByUserId || null,
+        meetingDate: meeting.meetingDate || "",
+        meetingTime: meeting.meetingTime || "",
+        meetingStatus: meeting.meetingStatus || "assigned",
+        note: meeting.note || "",
+        leadStatus: "Meeting",
+      }));
+    }
     if (view === "followups") state.followUps = page.followUps || [];
     if (view === "plants") { state.plants = page.plants || []; state.leads = value(2, { leads: [] }).leads || []; }
     if (view === "report") state.reports = page.reports || [];
