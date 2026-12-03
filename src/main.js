@@ -211,7 +211,7 @@ async function loadPageData(requestId = ++loadSequence) {
       requests.push(api(`/leads/mine?${params.toString()}`));
       if (isLrm()) requests.push(api("/users/scs"));
     } else if (view === "meetings") {
-      requests.push(api(`/activities/meetings?date=${encodeURIComponent(state.meetingDate)}&limit=500`));
+      requests.push(api(`/activities/meetings?date=${encodeURIComponent(state.meetingDate)}&q=${encodeURIComponent(state.leadSearch.trim())}&limit=500`));
     } else if (view === "followups") {
       requests.push(api("/followups"));
     } else if (view === "plants") {
@@ -282,6 +282,7 @@ function renderLogin() {
 }
 
 function modal(title, body, onSave) {
+  document.querySelectorAll(".modalback").forEach((node) => node.remove());
   const host = document.createElement("div");
   host.className = "modalback";
   host.innerHTML = `<form class="modal"><div class="modalhead"><h2>${title}</h2><button type="button" class="icon-close" data-close aria-label="Close">Ã—</button></div>${body}<div class="toolbar" style="justify-content:flex-end;margin-top:12px"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save</button></div></form>`;
@@ -294,6 +295,7 @@ function modal(title, body, onSave) {
 }
 
 function infoModal(title, body) {
+  document.querySelectorAll(".modalback").forEach((node) => node.remove());
   const host = document.createElement("div");
   host.className = "modalback";
   host.innerHTML = `<div class="modal"><div class="modalhead"><h2>${title}</h2><button type="button" class="icon-close" data-close aria-label="Close">Ã—</button></div>${body}</div>`;
@@ -379,7 +381,7 @@ function leadCard(l, context = "lead") {
   const quality = ["New Lead", "Call Back", "Hot", "Average", "Cold", "Junk", "Won"];
   const qualityControl = isLrm() && canUseLeadActions ? `<select class="btn compact" data-lrm-status="${l._id}" aria-label="Lead quality status">${quality.map((s) => `<option ${l.lrmStatus === s ? "selected" : ""}>${s}</option>`).join("")}</select>` : "";
   const normalActions = `${qualityControl}<button class="btn" data-follow="${l._id}">Follow-up</button>`;
-  return `<div class="lead ${stateClass}"><div class="lead-main"><div class="lead-top"><div class="lead-title"><div class="avatar">${esc(initials || "ZG")}</div><div><h3>${esc(l.customerName)}</h3><div class="lead-id">${esc(l.leadId || "-")}</div><div class="status-line">${live ? `<span class="live-dot"></span>` : ""}<span class="muted">${esc(stateText)}</span></div></div></div><span class="pill ${badge(l.leadStatus)}">${esc(l.leadStatus)}</span></div><div class="lead-meta"><div class="meta"><label>Phone</label><span>${esc(l.phone)}</span></div><div class="meta"><label>WhatsApp</label><span>${esc(l.whatsappNumber || "-")}</span></div><div class="meta"><label>Email</label><span>${esc(l.email || "-")}</span></div><div class="meta"><label>Address</label><span>${esc([l.address, l.area, l.locality].filter(Boolean).join(", ") || "-")}</span></div><div class="meta"><label>Meeting</label><span>${esc(l.meetingDate || "-")} ${esc(l.meetingTime || "")}</span></div><div class="meta"><label>Bill</label><span>${rupee(l.monthlyBill)}</span></div></div><div class="actions"><button class="btn" data-call="${esc(l.phone)}">Call</button><button class="btn" data-wa="${esc(l.whatsappNumber || l.phone)}">WhatsApp</button><button class="btn" data-nav="${esc([l.address, l.area, l.locality].filter(Boolean).join(", "))}">Navigate</button>${canAddLeadActions ? `<button class="btn blue" data-assign="${l._id}">Assign SC</button><button class="btn" data-edit="${l._id}">Edit</button>` : ""}${canUseLeadActions ? `${docActions}${context === "meeting" ? meetingActions : normalActions}` : `<span class="muted" style="align-self:center">Owned by another LRM</span>`}</div></div></div>`;
+  return `<div class="lead ${stateClass}"><div class="lead-main"><div class="lead-top"><div class="lead-title"><div class="avatar">${esc(initials || "ZG")}</div><div><h3>${esc(l.customerName)}</h3><div class="lead-id">${esc(l.leadId || "-")}</div><div class="status-line">${live ? `<span class="live-dot"></span>` : ""}<span class="muted">${esc(stateText)}</span></div></div></div><span class="pill ${badge(l.leadStatus)}">${esc(l.leadStatus)}</span></div><div class="lead-meta"><div class="meta"><label>Phone</label><span>${esc(l.phone)}</span></div><div class="meta"><label>WhatsApp</label><span>${esc(l.whatsappNumber || "-")}</span></div><div class="meta"><label>Email</label><span>${esc(l.email || "-")}</span></div><div class="meta"><label>LRM</label><span>${esc(l.assignedBy || l.lrmName || "Unassigned")}</span></div><div class="meta"><label>Address</label><span>${esc([l.address, l.area, l.locality].filter(Boolean).join(", ") || "-")}</span></div><div class="meta"><label>Meeting</label><span>${esc(l.meetingDate || "-")} ${esc(l.meetingTime || "")}</span></div><div class="meta"><label>Remarks</label><span>${esc(l.note || "-")}</span></div><div class="meta"><label>Bill</label><span>${rupee(l.monthlyBill)}</span></div></div><div class="actions"><button class="btn" data-call="${esc(l.phone)}">Call</button><button class="btn" data-wa="${esc(l.whatsappNumber || l.phone)}">WhatsApp</button><button class="btn" data-nav="${esc([l.address, l.area, l.locality].filter(Boolean).join(", "))}">Navigate</button>${canAddLeadActions ? `<button class="btn blue" data-assign="${l._id}">Assign SC</button><button class="btn" data-edit="${l._id}">Edit</button>` : ""}${canUseLeadActions ? `${docActions}${context === "meeting" ? meetingActions : normalActions}` : `<span class="muted" style="align-self:center">Owned by another LRM</span>`}</div></div></div>`;
 }
 
 function meetingsView() {
@@ -389,7 +391,7 @@ function meetingsView() {
   const all = state.leads.filter((l) => l.meetingDate && !isDoneMeeting(l));
   const monthCount = all.filter((l) => String(l.meetingDate).slice(0, 7) === selectedDate.slice(0, 7)).length;
   const queue = [...live, ...(todays.length ? todays : all.filter((l) => !isLiveMeeting(l)))];
-  return layout(selectedDate === today() ? "Today's Meetings" : "Meetings", live.length ? `${live.length} meeting is live now. ${todays.length} more scheduled for ${selectedDate}.` : `${todays.length} scheduled for ${selectedDate}.`, `<div class="card" style="margin-top:-6px;margin-bottom:14px"><div class="toolbar" style="margin:0"><div class="field" style="min-width:220px"><label>Meeting Date</label><input type="date" id="meetingDateFilter" value="${esc(selectedDate)}"></div><button class="btn" id="todayMeetings">Today</button><button class="btn" id="refresh">Refresh</button></div></div><div class="status-strip"><div class="status-tile live"><b>${live.length}</b><span>Live Now</span><small>in progress</small></div><div class="status-tile follow"><b>${todays.length}</b><span>Pending</span><small>${esc(selectedDate)}</small></div><div class="status-tile won"><b>${state.meetings.filter((m) => m.meetingStatus === "done").length}</b><span>Completed</span><small>selected date</small></div><div class="status-tile interested"><b>${monthCount}</b><span>This Month</span><small>scheduled</small></div></div><div class="card section-card"><div class="section-head"><h3>${live.length ? "Active Meeting" : todays.length ? "Meeting Queue" : "Scheduled Meetings"}</h3><span class="count-pill">${queue.length}</span></div><div class="list">${queue.map((l) => leadCard(l, "meeting")).join("") || `<div class="empty">No meetings scheduled for this date</div>`}</div></div>`);
+  return layout(selectedDate === today() ? "Today's Meetings" : "Meetings", live.length ? `${live.length} meeting is live now. ${todays.length} more scheduled for ${selectedDate}.` : `${todays.length} scheduled for ${selectedDate}.`, `<div class="card" style="margin-top:-6px;margin-bottom:14px"><div class="toolbar" style="margin:0"><div class="field" style="min-width:220px"><label>Meeting Date</label><input type="date" id="meetingDateFilter" value="${esc(selectedDate)}"></div><div class="field" style="min-width:220px"><label>Search customer</label><input id="meetingSearch" value="${esc(state.leadSearch)}" placeholder="Customer name, phone"></div><button class="btn" id="todayMeetings">Today</button><button class="btn" id="refresh">Refresh</button></div></div><div class="status-strip"><div class="status-tile live"><b>${live.length}</b><span>Live Now</span><small>in progress</small></div><div class="status-tile follow"><b>${todays.length}</b><span>Pending</span><small>${esc(selectedDate)}</small></div><div class="status-tile won"><b>${state.meetings.filter((m) => m.meetingStatus === "done").length}</b><span>Completed</span><small>selected date</small></div><div class="status-tile interested"><b>${monthCount}</b><span>This Month</span><small>scheduled</small></div></div><div class="card section-card"><div class="section-head"><h3>${live.length ? "Active Meeting" : todays.length ? "Meeting Queue" : "Scheduled Meetings"}</h3><span class="count-pill">${queue.length}</span></div><div class="list">${queue.map((l) => leadCard(l, "meeting")).join("") || `<div class="empty">No meetings scheduled for this date</div>`}</div></div>`);
 }
 
 function leadsView() {
@@ -648,6 +650,10 @@ function bind() {
   document.querySelector("#leadSearch")?.addEventListener("input", (e) => {
     clearTimeout(window.__zgLeadSearchTimer);
     window.__zgLeadSearchTimer = setTimeout(() => { state.leadSearch = e.target.value; loadData(); }, 300);
+  });
+  document.querySelector("#meetingSearch")?.addEventListener("input", (e) => {
+    clearTimeout(window.__zgMeetingSearchTimer);
+    window.__zgMeetingSearchTimer = setTimeout(() => { state.leadSearch = e.target.value; loadData(); }, 300);
   });
   document.querySelector("#meetingDateFilter")?.addEventListener("change", (e) => { state.meetingDate = e.target.value || today(); loadData(); });
   document.querySelector("#leadStatusFilter")?.addEventListener("change", (e) => { state.leadStatusFilter = e.target.value || ""; render(); });
