@@ -42,6 +42,8 @@ const state = {
   maintenanceTasks: [],
   maintenanceHistory: [],
   meetingDate: new Date().toISOString().slice(0, 10),
+  meetingDateFrom: new Date().toISOString().slice(0, 10),
+  meetingDateTo: "",
   leadStatusFilter: "",
   leadSearch: "",
 };
@@ -211,7 +213,14 @@ async function loadPageData(requestId = ++loadSequence) {
       requests.push(api(`/leads/mine?${params.toString()}`));
       if (isLrm()) requests.push(api("/users/scs"));
     } else if (view === "meetings") {
-      requests.push(api(`/activities/meetings?date=${encodeURIComponent(state.meetingDate)}&q=${encodeURIComponent(state.leadSearch.trim())}&limit=500`));
+      const from = state.meetingDateFrom || state.meetingDate || today();
+      const to = state.meetingDateTo || "";
+      const dateParams = new URLSearchParams();
+      if (from && to) { dateParams.set("dateFrom", from); dateParams.set("dateTo", to); }
+      else if (from) dateParams.set("date", from);
+      if (state.leadSearch.trim()) dateParams.set("q", state.leadSearch.trim());
+      dateParams.set("limit", "500");
+      requests.push(api(`/activities/meetings?${dateParams.toString()}`));
     } else if (view === "followups") {
       requests.push(api("/followups"));
     } else if (view === "plants") {
@@ -385,13 +394,16 @@ function leadCard(l, context = "lead") {
 }
 
 function meetingsView() {
-  const selectedDate = state.meetingDate || today();
+  const selectedDate = state.meetingDateFrom || state.meetingDate || today();
+  const selectedDateTo = state.meetingDateTo || "";
+  const isRange = Boolean(selectedDateTo && selectedDateTo !== selectedDate);
+  const inSelectedRange = (date) => { const value = String(date || ""); return value && value >= selectedDate && (!selectedDateTo || value <= selectedDateTo); };
   const live = state.leads.filter(isLiveMeeting);
-  const todays = state.leads.filter((l) => l.meetingDate === selectedDate && !isDoneMeeting(l) && !isLiveMeeting(l));
+  const todays = state.leads.filter((l) => inSelectedRange(l.meetingDate) && !isDoneMeeting(l) && !isLiveMeeting(l));
   const all = state.leads.filter((l) => l.meetingDate && !isDoneMeeting(l));
-  const monthCount = all.filter((l) => String(l.meetingDate).slice(0, 7) === selectedDate.slice(0, 7)).length;
+  const monthCount = all.filter((l) => inSelectedRange(l.meetingDate)).length;
   const queue = [...live, ...(todays.length ? todays : all.filter((l) => !isLiveMeeting(l)))];
-  return layout(selectedDate === today() ? "Today's Meetings" : "Meetings", live.length ? `${live.length} meeting is live now. ${todays.length} more scheduled for ${selectedDate}.` : `${todays.length} scheduled for ${selectedDate}.`, `<div class="card" style="margin-top:-6px;margin-bottom:14px"><div class="toolbar" style="margin:0"><div class="field" style="min-width:220px"><label>Meeting Date</label><input type="date" id="meetingDateFilter" value="${esc(selectedDate)}"></div><div class="field" style="min-width:220px"><label>Search customer</label><input id="meetingSearch" value="${esc(state.leadSearch)}" placeholder="Customer name, phone"></div><button class="btn" id="todayMeetings">Today</button><button class="btn" id="refresh">Refresh</button></div></div><div class="status-strip"><div class="status-tile live"><b>${live.length}</b><span>Live Now</span><small>in progress</small></div><div class="status-tile follow"><b>${todays.length}</b><span>Pending</span><small>${esc(selectedDate)}</small></div><div class="status-tile won"><b>${state.meetings.filter((m) => m.meetingStatus === "done").length}</b><span>Completed</span><small>selected date</small></div><div class="status-tile interested"><b>${monthCount}</b><span>This Month</span><small>scheduled</small></div></div><div class="card section-card"><div class="section-head"><h3>${live.length ? "Active Meeting" : todays.length ? "Meeting Queue" : "Scheduled Meetings"}</h3><span class="count-pill">${queue.length}</span></div><div class="list">${queue.map((l) => leadCard(l, "meeting")).join("") || `<div class="empty">No meetings scheduled for this date</div>`}</div></div>`);
+  return layout(isRange ? "Meetings" : selectedDate === today() ? "Today's Meetings" : "Meetings", live.length ? `${live.length} meeting is live now. ${todays.length} more scheduled in the selected period.` : `${todays.length} scheduled in the selected period.`, `<div class="card" style="margin-top:-6px;margin-bottom:14px"><div class="toolbar" style="margin:0"><div class="field" style="min-width:190px"><label>Meeting Date From</label><input type="date" id="meetingDateFrom" value="${esc(selectedDate)}"></div><div class="field" style="min-width:190px"><label>Meeting Date To (optional)</label><input type="date" id="meetingDateTo" value="${esc(selectedDateTo)}"></div><div class="field" style="min-width:220px"><label>Search customer</label><input id="meetingSearch" value="${esc(state.leadSearch)}" placeholder="Customer name, phone"></div><button class="btn" id="todayMeetings">Today</button><button class="btn" id="clearMeetingDates">Clear dates</button><button class="btn" id="refresh">Refresh</button></div></div><div class="status-strip"><div class="status-tile live"><b>${live.length}</b><span>Live Now</span><small>in progress</small></div><div class="status-tile follow"><b>${todays.length}</b><span>Pending</span><small>${esc(isRange ? `${selectedDate} to ${selectedDateTo}` : selectedDate)}</small></div><div class="status-tile won"><b>${state.meetings.filter((m) => m.meetingStatus === "done").length}</b><span>Completed</span><small>selected period</small></div><div class="status-tile interested"><b>${monthCount}</b><span>Selected Period</span><small>scheduled</small></div></div><div class="card section-card"><div class="section-head"><h3>${live.length ? "Active Meeting" : todays.length ? "Meeting Queue" : "Scheduled Meetings"}</h3><span class="count-pill">${queue.length}</span></div><div class="list">${queue.map((l) => leadCard(l, "meeting")).join("") || `<div class="empty">No meetings scheduled for this period</div>`}</div></div>`);
 }
 
 function leadsView() {
@@ -655,9 +667,11 @@ function bind() {
     clearTimeout(window.__zgMeetingSearchTimer);
     window.__zgMeetingSearchTimer = setTimeout(() => { state.leadSearch = e.target.value; loadData(); }, 300);
   });
-  document.querySelector("#meetingDateFilter")?.addEventListener("change", (e) => { state.meetingDate = e.target.value || today(); loadData(); });
+  document.querySelector("#meetingDateFrom")?.addEventListener("change", (e) => { state.meetingDateFrom = e.target.value || today(); state.meetingDate = state.meetingDateFrom; loadData(); });
+  document.querySelector("#meetingDateTo")?.addEventListener("change", (e) => { state.meetingDateTo = e.target.value || ""; loadData(); });
+  document.querySelector("#clearMeetingDates")?.addEventListener("click", () => { state.meetingDateFrom = ""; state.meetingDateTo = ""; state.meetingDate = ""; loadData(); });
   document.querySelector("#leadStatusFilter")?.addEventListener("change", (e) => { state.leadStatusFilter = e.target.value || ""; render(); });
-  document.querySelector("#todayMeetings")?.addEventListener("click", () => { state.meetingDate = today(); loadData(); });
+  document.querySelector("#todayMeetings")?.addEventListener("click", () => { state.meetingDateFrom = today(); state.meetingDateTo = ""; state.meetingDate = today(); loadData(); });
   document.querySelector("#addLead")?.addEventListener("click", () => modal("Add Lead", leadForm(), (data) => api("/leads", { method: "POST", body: JSON.stringify(data) })));
   document.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => { const l = state.leads.find((x) => x._id === b.dataset.edit); modal("Edit Lead", leadForm(l), (data) => api(`/leads/${l._id}`, { method: "PATCH", body: JSON.stringify(data) })); });
   document.querySelectorAll("[data-assign]").forEach((b) => b.onclick = () => openAssign(b.dataset.assign));
