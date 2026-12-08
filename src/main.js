@@ -70,6 +70,19 @@ const css = `
 `;
 document.head.insertAdjacentHTML("beforeend", `<style>${css}</style>`);
 document.head.insertAdjacentHTML("beforeend", `<style>.mark{background:#fff url('/quote-assets/gst-logo.jpeg') center/cover no-repeat!important}.mark:after{display:none!important}</style>`);
+document.head.insertAdjacentHTML("beforeend", `<style>
+@media(max-width:760px){
+  .card:has(#meetingDateFrom) .toolbar{display:grid!important;grid-template-columns:1fr 1fr;gap:10px!important;align-items:end!important}
+  .card:has(#meetingDateFrom) .toolbar .field{min-width:0!important;width:100%}
+  .card:has(#meetingDateFrom) .toolbar .field:nth-child(3){grid-column:1/-1}
+  .card:has(#meetingDateFrom) .toolbar .btn{width:100%;min-width:0}
+}
+@media(max-width:430px){
+  .card:has(#meetingDateFrom) .toolbar{grid-template-columns:1fr 1fr}
+  .card:has(#meetingDateFrom) .toolbar .field input{min-height:42px;padding:10px}
+  .card:has(#meetingDateFrom) .toolbar .btn{font-size:11px;padding:9px 6px}
+}
+</style>`);
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
 const rupee = (n) => `Rs ${Number(n || 0).toLocaleString("en-IN")}`;
