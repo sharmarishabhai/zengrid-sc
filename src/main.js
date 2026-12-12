@@ -46,6 +46,7 @@ const state = {
   meetingDateTo: "",
   leadStatusFilter: "",
   leadSearch: "",
+  loginChallenge: null,
 };
 let loadSequence = 0;
 
@@ -298,6 +299,7 @@ function renderLogin() {
     setLoading(true);
     try {
       const data = await fetch(apiUrl("/auth/login"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: email.value.trim(), password: password.value }) }).then((r) => r.json().then((d) => r.ok ? d : Promise.reject(d)));
+      if (data.requiresOtp) return renderLoginOtp(data);
       Object.assign(state, { accessToken: data.accessToken, refreshToken: data.refreshToken, user: data.user });
       storage.set("zg_access", data.accessToken);
       storage.set("zg_refresh", data.refreshToken);
@@ -306,6 +308,15 @@ function renderLogin() {
       loadData();
     } catch (e) { toast(e.message || "Login failed"); } finally { setLoading(false); }
   };
+}
+
+function renderLoginOtp(challenge) {
+  state.loginChallenge = challenge;
+  app.innerHTML = `<div class="login"><div class="loginbox"><h1>Verify your email</h1><p class="muted">We sent a 6-digit code to ${challenge.maskedEmail || "your email"}.</p><div class="grid"><div class="field"><label>Verification code</label><input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" autofocus></div><button class="btn primary" id="verifyOtp">Verify and sign in</button><button class="btn" id="resendOtp" type="button">Resend code</button><button class="btn" id="backToLogin" type="button">Back to login</button><p id="otpMessage" class="muted"></p></div></div></div>`;
+  const message = document.querySelector("#otpMessage");
+  document.querySelector("#verifyOtp").onclick = async () => { const button = document.querySelector("#verifyOtp"); button.disabled = true; try { const data = await fetch(apiUrl("/auth/login/verify-otp"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ challengeId: challenge.challengeId, otp: document.querySelector("#otp").value.trim() }) }).then((r) => r.json().then((d) => r.ok ? d : Promise.reject(d))); Object.assign(state, { accessToken: data.accessToken, refreshToken: data.refreshToken, user: data.user, loginChallenge: null }); storage.set("zg_access", data.accessToken); storage.set("zg_refresh", data.refreshToken); storage.set("zg_user", JSON.stringify(data.user)); loadData(); } catch (e) { message.textContent = e.message || "Verification failed"; button.disabled = false; } };
+  document.querySelector("#resendOtp").onclick = async () => { try { const data = await fetch(apiUrl("/auth/login/resend-otp"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ challengeId: challenge.challengeId }) }).then((r) => r.json().then((d) => r.ok ? d : Promise.reject(d))); challenge.challengeId = data.challengeId; message.textContent = "A new code was sent."; } catch (e) { message.textContent = e.message || "Could not resend code"; } };
+  document.querySelector("#backToLogin").onclick = () => { state.loginChallenge = null; renderLogin(); };
 }
 
 function modal(title, body, onSave) {
